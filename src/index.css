@@ -60,6 +60,9 @@
   background: transparent;
   border: none;
 }
+.pin-visited {
+  opacity: 0.6;
+}
 
 /* Artifact build: drawn basemap instead of tiles */
 .leaflet-container.offline-map {

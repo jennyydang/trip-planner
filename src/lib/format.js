@@ -24,3 +24,17 @@ export function daysUntil(start) {
   today.setHours(0, 0, 0, 0);
   return Math.round((new Date(`${start}T00:00:00`) - today) / 86400000);
 }
+
+/** How many days the itinerary has: the trip's dates plus any added by hand, at least 1. */
+export function dayCount(trip) {
+  const used = trip.places.reduce((m, p) => Math.max(m, p.day || 0), 0);
+  return Math.max(1, (tripDays(trip.startDate, trip.endDate) || 0) + (trip.extraDays || 0), used);
+}
+
+/** The calendar date of day `n` (1-based), or null without a start date. */
+export function dayDate(trip, n, opts = { weekday: 'short', month: 'short', day: 'numeric' }) {
+  if (!trip.startDate) return null;
+  const d = new Date(`${trip.startDate}T00:00:00`);
+  d.setDate(d.getDate() + n - 1);
+  return d.toLocaleDateString(undefined, opts);
+}

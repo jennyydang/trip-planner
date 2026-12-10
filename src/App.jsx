@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Button, useModal } from '@fluid-design/fluid-ui';
-import { Bars3Icon, ChevronLeftIcon, MoonIcon, PlusIcon, SunIcon, XMarkIcon } from '@heroicons/react/24/outline';
+import { Bars3Icon, ChevronLeftIcon, MoonIcon, PlusIcon, SignalSlashIcon, SunIcon, XMarkIcon } from '@heroicons/react/24/outline';
 import { useRoute, useStore } from './lib/store.jsx';
 import { formatDateRange } from './lib/format.js';
 import { Sidebar } from './components/Sidebar.jsx';
 import { CreateTripDialog } from './components/CreateTripDialog.jsx';
 import { Home } from './pages/Home.jsx';
 import { Trip } from './pages/Trip.jsx';
+import { Join } from './pages/Join.jsx';
 
 function useDarkMode() {
   const [dark, setDark] = useState(
@@ -22,7 +23,7 @@ function useDarkMode() {
 
 export default function App() {
   const route = useRoute();
-  const { trips, currentUser } = useStore();
+  const { trips, currentUser, online } = useStore();
   const [presentCreateTrip] = useModal(CreateTripDialog);
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [dark, setDark] = useDarkMode();
@@ -84,14 +85,25 @@ export default function App() {
             )}
             <div className="min-w-0 flex-1">
               <h1 className="truncate text-lg font-semibold tracking-tight sm:text-xl">
-                {trip ? trip.name : `Welcome back, ${currentUser?.name}`}
+                {trip ? trip.name : route.page === 'join' ? 'Join a trip' : `Welcome back, ${currentUser?.name}`}
               </h1>
               <p className="truncate text-sm text-gray-500 dark:text-gray-400">
                 {trip
                   ? `${trip.location.name} · ${formatDateRange(trip.startDate, trip.endDate)}`
-                  : 'Plan trips together and pin every place you want to visit.'}
+                  : route.page === 'join'
+                    ? 'Plan it together with your group.'
+                    : 'Plan trips together and pin every place you want to visit.'}
               </p>
             </div>
+            {!online && (
+              <span
+                role="status"
+                title="You're offline. Everything still works, and changes are saved on this phone."
+                className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-800 dark:bg-amber-900/50 dark:text-amber-200"
+              >
+                <SignalSlashIcon className="h-3.5 w-3.5" /> Offline
+              </span>
+            )}
             <Button
               weight="clear"
               iconOnly
@@ -108,7 +120,13 @@ export default function App() {
 
         {/* On phones a trip is a full-screen map with a sheet, so it gets no padding or page scroll */}
         <main className={trip ? 'relative min-h-0 flex-1 lg:px-8 lg:py-6' : 'flex-1 px-4 py-6 sm:px-6 lg:px-8'}>
-          {route.page === 'trip' ? <Trip key={route.tripId} tripId={route.tripId} /> : <Home onNewTrip={openNewTrip} />}
+          {route.page === 'trip' ? (
+            <Trip key={route.tripId} tripId={route.tripId} />
+          ) : route.page === 'join' ? (
+            <Join tripId={route.tripId} />
+          ) : (
+            <Home onNewTrip={openNewTrip} />
+          )}
         </main>
       </div>
     </div>

@@ -33,3 +33,13 @@ export function linkLabel(href) {
 }
 
 export const mapsLink = (p) => `https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}`;
+
+/** Directions for a whole day in Google Maps, through every stop in order. */
+export function dayDirectionsLink(stops, mode = 'walk') {
+  if (!stops.length) return null;
+  const ll = (p) => `${p.lat},${p.lon}`;
+  const params = new URLSearchParams({ api: '1', destination: ll(stops.at(-1)), travelmode: mode === 'drive' ? 'driving' : 'walking' });
+  if (stops.length > 1) params.set('origin', ll(stops[0]));
+  if (stops.length > 2) params.set('waypoints', stops.slice(1, -1).map(ll).join('|'));
+  return `https://www.google.com/maps/dir/?${params}`;
+}

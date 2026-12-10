@@ -10,6 +10,27 @@
   #root {
     @apply h-full;
   }
+  /* phones: fill the visible screen, not the area under the browser's toolbars */
+  @supports (height: 100dvh) {
+    html,
+    body,
+    #root {
+      height: 100dvh;
+    }
+  }
+  /* 16px inputs keep iOS Safari from zooming in on focus */
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
+  @media (min-width: 1024px) {
+    input,
+    textarea,
+    select {
+      font-size: inherit;
+    }
+  }
   body {
     @apply bg-gray-50 text-gray-800 antialiased dark:bg-gray-900 dark:text-gray-100;
   }
@@ -18,7 +39,7 @@
 @layer components {
   /* Mirrors Fluid UI's form theme (theme.form.base) for inputs outside Formik */
   .fluid-input {
-    @apply block w-full rounded-lg bg-gray-100/30 px-3 py-2 text-sm outline-none ring-1 ring-gray-200 transition placeholder:text-gray-400 focus:ring-2 focus:ring-primary-500 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700;
+    @apply block w-full rounded-lg bg-gray-100/30 px-3 py-2 text-base outline-none lg:text-sm ring-1 ring-gray-200 transition placeholder:text-gray-400 focus:ring-2 focus:ring-primary-500 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700;
   }
   .card {
     @apply rounded-2xl bg-white shadow-sm ring-1 ring-gray-900/5 dark:bg-gray-800 dark:ring-white/10;
@@ -33,9 +54,38 @@
 
 /* Leaflet sits below Fluid UI dialogs (z-[99]) */
 .leaflet-container {
-  @apply z-0 h-full w-full rounded-b-2xl font-sans;
+  @apply z-0 h-full w-full font-sans;
 }
 .pin-icon {
   background: transparent;
   border: none;
+}
+
+/* Artifact build: drawn basemap instead of tiles */
+.leaflet-container.offline-map {
+  background: #cfe3ee;
+}
+.town-label {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  font-size: 11px;
+  color: #4b5563;
+  text-shadow: 0 0 2px #fff, 0 0 2px #fff, 0 0 3px #fff;
+}
+.town-label-big {
+  font-size: 12px;
+  font-weight: 600;
+  color: #1f2937;
+}
+.town-label::before {
+  display: none;
+}
+
+.leaflet-tooltip.draft-label {
+  @apply rounded-full border-0 bg-gray-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow;
+}
+.leaflet-tooltip.draft-label::before {
+  display: none;
 }

@@ -7,7 +7,7 @@ import { searchLocations } from '../lib/geocode.js';
 import { navigate, useStore } from '../lib/store.jsx';
 
 function LocationField() {
-  const { values, setFieldValue, setFieldTouched, errors, touched } = useFormikContext();
+  const { values, setValues, setFieldValue, setFieldTouched, errors, touched } = useFormikContext();
   const loc = values.location;
   if (loc) {
     return (
@@ -39,9 +39,10 @@ function LocationField() {
         placeholder="Search a city, region or country…"
         search={searchLocations}
         onSelect={(r) => {
-          setFieldValue('location', r);
+          // Set both fields in one update: two setFieldValue calls validate
+          // against stale values and leave a bogus "choose a destination" error.
+          setValues({ ...values, location: r, name: values.name || `Trip to ${r.name}` });
           setFieldTouched('location', true, false);
-          if (!values.name) setFieldValue('name', `Trip to ${r.name}`);
         }}
       />
       {touched.location && errors.location && <p className="mt-1.5 text-xs text-rose-600">{errors.location}</p>}

@@ -62,9 +62,9 @@ export default function App() {
         </div>
       )}
 
-      <div className="flex min-w-0 flex-1 flex-col overflow-y-auto">
+      <div className={`flex min-w-0 flex-1 flex-col ${trip ? 'overflow-hidden lg:overflow-y-auto' : 'overflow-y-auto'}`}>
         <header className="sticky top-0 z-10 border-b border-gray-100 bg-white/80 backdrop-blur dark:border-gray-800 dark:bg-gray-900/80">
-          <div className="flex items-center gap-3 px-4 py-4 sm:px-6 lg:px-8">
+          <div className={`flex items-center gap-2 px-3 sm:gap-3 sm:px-6 lg:px-8 lg:py-4 ${trip ? 'py-2' : 'py-3'}`}>
             <Button
               className="lg:hidden"
               weight="clear"
@@ -77,7 +77,7 @@ export default function App() {
               <a
                 href="#/"
                 aria-label="Back to dashboard"
-                className="hidden rounded-lg p-1.5 text-gray-400 hocus:bg-gray-100 hocus:text-gray-700 sm:block dark:hocus:bg-gray-800"
+                className="hidden rounded-lg p-1.5 text-gray-400 hocus:bg-gray-100 hocus:text-gray-700 lg:block dark:hocus:bg-gray-800"
               >
                 <ChevronLeftIcon className="h-5 w-5" />
               </a>
@@ -99,14 +99,15 @@ export default function App() {
               sr={dark ? 'Switch to light mode' : 'Switch to dark mode'}
               onClick={() => setDark(!dark)}
             />
-            <Button className="btn-bold-primary" iconStart={PlusIcon} onClick={openNewTrip}>
+            <Button className={`btn-bold-primary ${trip ? 'hidden lg:flex' : ''}`} iconStart={PlusIcon} onClick={openNewTrip}>
               <span className="hidden sm:inline">New trip</span>
               <span className="sm:hidden">New</span>
             </Button>
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 sm:px-6 lg:px-8">
+        {/* On phones a trip is a full-screen map with a sheet, so it gets no padding or page scroll */}
+        <main className={trip ? 'relative min-h-0 flex-1 lg:px-8 lg:py-6' : 'flex-1 px-4 py-6 sm:px-6 lg:px-8'}>
           {route.page === 'trip' ? <Trip key={route.tripId} tripId={route.tripId} /> : <Home onNewTrip={openNewTrip} />}
         </main>
       </div>

@@ -14,7 +14,9 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
  *     id, name, startDate, endDate, createdAt, createdBy,
  *     location: { name, displayName, lat, lon, bbox },
  *     memberIds: [userId],
- *     places: [{ id, name, address, lat, lon, category, notes, addedBy, createdAt }]
+ *     places: [{ id, name, address, lat, lon, category, notes, addedBy, createdAt,
+ *                refs: [{ id, kind: 'link' | 'image', url }],  // url is a data: URL for photos
+ *                approx }]  // true when the location came from Claude, not a map database
  *   }]
  * }
  */
@@ -62,8 +64,15 @@ const StoreContext = createContext(null);
 export function StoreProvider({ children }) {
   const [state, setState] = useState(load);
 
+  // Photos make the saved state big; if the browser's storage is full, say so
+  // instead of silently losing changes.
+  const [saveError, setSaveError] = useState(0);
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      setSaveError((n) => n + 1);
+    }
   }, [state]);
 
   // Live-sync edits made in other tabs/windows.
@@ -163,7 +172,7 @@ export function StoreProvider({ children }) {
                     : [...t.memberIds, s.currentUserId],
                   places: [
                     ...t.places,
-                    { category: 'sight', notes: '', ...place, id, addedBy: s.currentUserId, createdAt: Date.now() },
+                    { category: 'sight', notes: '', refs: [], ...place, id, addedBy: s.currentUserId, createdAt: Date.now() },
                   ],
                 }
               : t
@@ -186,8 +195,8 @@ export function StoreProvider({ children }) {
 
   const value = useMemo(() => {
     const usersById = Object.fromEntries(state.users.map((u) => [u.id, u]));
-    return { ...state, usersById, currentUser: usersById[state.currentUserId], ...actions };
-  }, [state, actions]);
+    return { ...state, usersById, currentUser: usersById[state.currentUserId], saveError, ...actions };
+  }, [state, actions, saveError]);
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;
 }

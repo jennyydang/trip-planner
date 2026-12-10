@@ -43,15 +43,49 @@ export async function searchLocations(q, signal) {
   return (await throttled(url, signal)).map(normalize);
 }
 
-/** Search for points of interest, biased (but not limited) to the trip's area. */
-export async function searchPlaces(q, bbox, signal) {
-  if (OFFLINE) return (await offline()).searchPlaces(q, bbox);
-  let url = `${BASE}/search?format=jsonv2&limit=8&q=${encodeURIComponent(q)}`;
-  if (bbox) {
-    const [[s, w], [n, e]] = bbox;
-    url += `&viewbox=${w},${n},${e},${s}`;
+const viewbox = (near) => {
+  if (!near?.bbox) return '';
+  const [[s, w], [n, e]] = near.bbox;
+  return `&viewbox=${w},${n},${e},${s}`;
+};
+
+/**
+ * How place search works in this build:
+ * "live"   Nominatim, as you type (normal build)
+ * "claude" ask Claude, on submit (artifact build, when the viewer allows it)
+ * "towns"  bundled town list only (artifact build without Claude)
+ */
+export async function placeSearchMode() {
+  if (!OFFLINE) return 'live';
+  const { getSample } = await import('./claudePlaces.js');
+  return (await getSample()) ? 'claude' : 'towns';
+}
+
+/** Search for places (landmarks, stores, museums, addresses…), biased to the trip's area. */
+export async function searchPlaces(q, near, signal) {
+  if (OFFLINE) {
+    if ((await placeSearchMode()) === 'claude') {
+      const { askClaudeForPlaces } = await import('./claudePlaces.js');
+      return askClaudeForPlaces(q, near, 'search');
+    }
+    return (await offline()).searchPlaces(q, near?.bbox);
   }
+  const url = `${BASE}/search?format=jsonv2&limit=8&q=${encodeURIComponent(q)}${viewbox(near)}`;
   return (await throttled(url, signal)).map(normalize);
+}
+
+/** Best single location for a typed address or place name, or null. */
+export async function geocodeAddress(text, near, signal) {
+  if (OFFLINE) {
+    if ((await placeSearchMode()) === 'claude') {
+      const { askClaudeForPlaces } = await import('./claudePlaces.js');
+      return (await askClaudeForPlaces(text, near, 'address'))[0] || null;
+    }
+    return null;
+  }
+  const url = `${BASE}/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}${viewbox(near)}`;
+  const [r] = await throttled(url, signal);
+  return r ? normalize(r) : null;
 }
 
 export async function reverseGeocode(lat, lon, signal) {

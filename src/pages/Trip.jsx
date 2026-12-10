@@ -7,14 +7,16 @@ import {
   LinkIcon,
   PlusIcon,
   SparklesIcon,
-  TrashIcon,
-  UserPlusIcon,
   UsersIcon,
-  XMarkIcon,
 } from '@heroicons/react/24/outline';
 import { categoryOf, navigate, useStore } from '../lib/store.jsx';
-import { geocodeAddress, reverseGeocode } from '../lib/geocode.js';
-import { daysUntil, formatDateRange, tripDays } from '../lib/format.js';
+import { geocodeAddress, lookupHours, reverseGeocode } from '../lib/geocode.js';
+import { dayCount, daysUntil, formatDateRange, tripDays } from '../lib/format.js';
+import { routeStops } from '../lib/routing.js';
+import { Itinerary, placesForDay } from '../components/Itinerary.jsx';
+import { EMPTY_FILTERS, PlaceFilters, activeFilterCount, applyFilters } from '../components/PlaceFilters.jsx';
+import { PlaceTags, VoteButton } from '../components/PlaceBits.jsx';
+import { TripSettings } from '../components/TripSettings.jsx';
 import { Avatar } from '../components/Avatar.jsx';
 import { BottomSheet } from '../components/BottomSheet.jsx';
 import { AddPlaceSearch, PlaceDetail, PlaceForm } from '../components/PlacePanels.jsx';
@@ -32,135 +34,48 @@ function useMediaQuery(query) {
   return matches;
 }
 
-// category starts empty: the user picks the type before adding
-const emptyDraft = () => ({ name: '', address: '', category: '', notes: '', refs: [] });
-
-function Travelers({ trip }) {
-  const { usersById, currentUserId, addMember, removeMember, setCurrentUser, deleteTrip } = useStore();
-  const [name, setName] = useState('');
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  const members = trip.memberIds.map((id) => usersById[id]).filter(Boolean);
-  const placeCount = (uid) => trip.places.filter((p) => p.addedBy === uid).length;
-
-  const submit = (e) => {
-    e?.preventDefault();
-    if (!name.trim()) return;
-    addMember(trip.id, name);
-    setName('');
-  };
-
-  return (
-    <div className="space-y-4">
-      <ul className="-mx-2 divide-y divide-gray-100 dark:divide-gray-700">
-        {members.map((u) => (
-          <li key={u.id} className="flex items-center gap-3 px-2 py-2.5">
-            <Avatar user={u} />
-            <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-medium">
-                {u.name}
-                {u.id === currentUserId && <span className="ml-1.5 text-xs font-normal text-primary-600">(you)</span>}
-              </p>
-              <p className="text-xs text-gray-400">
-                {placeCount(u.id)} place{placeCount(u.id) === 1 ? '' : 's'} pinned
-              </p>
-            </div>
-            {u.id !== currentUserId && (
-              <button
-                type="button"
-                onClick={() => setCurrentUser(u.id)}
-                className="min-h-[36px] rounded-lg bg-primary-50 px-3 text-xs font-semibold text-primary-700 hocus:bg-primary-100 dark:bg-primary-900/40 dark:text-primary-200"
-              >
-                Act as
-              </button>
-            )}
-            {members.length > 1 && (
-              <button
-                type="button"
-                aria-label={`Remove ${u.name} from trip`}
-                onClick={() => removeMember(trip.id, u.id)}
-                className="rounded-md p-2 text-gray-300 transition hocus:bg-rose-50 hocus:text-rose-600"
-              >
-                <XMarkIcon className="h-4 w-4" />
-              </button>
-            )}
-          </li>
-        ))}
-      </ul>
-      <form onSubmit={submit} className="flex gap-2">
-        <label htmlFor="add-traveler" className="sr-only">
-          Traveler name
-        </label>
-        <input
-          id="add-traveler"
-          className="fluid-input"
-          placeholder="Add a traveler by name"
-          enterKeyHint="done"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-        {/* Fluid's Button always renders type="button", so submit explicitly. */}
-        <Button onClick={submit} className="btn-light-primary" iconOnly icon={UserPlusIcon} sr="Add traveler" disabled={!name.trim()} />
-      </form>
-      <p className="text-xs text-gray-400">
-        Use “Act as” to add places as someone else. Trips are saved on this device for now.
-      </p>
-      <div className="border-t border-gray-100 pt-3 dark:border-gray-700">
-        {confirmDelete ? (
-          <div className="flex flex-wrap items-center gap-2 text-sm">
-            <span className="text-gray-600 dark:text-gray-300">Delete “{trip.name}” and all its places?</span>
-            <button
-              type="button"
-              onClick={() => {
-                deleteTrip(trip.id);
-                navigate('/');
-              }}
-              className="min-h-[40px] rounded-lg bg-rose-600 px-3 font-semibold text-white"
-            >
-              Delete trip
-            </button>
-            <button type="button" onClick={() => setConfirmDelete(false)} className="min-h-[40px] rounded-lg px-3 text-gray-500">
-              Keep it
-            </button>
-          </div>
-        ) : (
-          <button
-            type="button"
-            onClick={() => setConfirmDelete(true)}
-            className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-rose-600 hocus:bg-rose-50 dark:hocus:bg-rose-900/30"
-          >
-            <TrashIcon className="h-4 w-4" /> Delete trip
-          </button>
-        )}
-      </div>
-    </div>
-  );
+/** Route through a day's stops, recomputed when they or the travel mode change. */
+function useDayRoute(stops, mode) {
+  const key = `${mode}|${stops.map((p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join(';')}`;
+  const [route, setRoute] = useState(null);
+  useEffect(() => {
+    if (stops.length < 2) return;
+    const ac = new AbortController();
+    routeStops(stops, mode, ac.signal)
+      .then((r) => setRoute({ ...r, key }))
+      .catch(() => {});
+    return () => ac.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  if (stops.length < 2) return stops.length ? { legs: [], line: [], estimated: false } : null;
+  // only the route for these exact stops; null while it's being worked out
+  return route?.key === key ? route : null;
 }
 
-function PlacesList({ trip, places, filter, setFilter, onSelect, onAdd }) {
+// category starts empty: the user picks the type before adding
+const emptyDraft = () => ({ name: '', address: '', category: '', notes: '', refs: [], priority: '', hours: '', osm: '' });
+
+function PlacesList({ trip, places, filters, setFilters, onSelect, onAdd }) {
   const { usersById } = useStore();
-  const members = trip.memberIds.map((id) => usersById[id]).filter(Boolean);
+  const filtered = activeFilterCount(filters) > 0;
 
   return (
     <div className="space-y-3">
-      {members.length > 1 && (
-        <div className="-mx-4 flex gap-1.5 overflow-x-auto px-4 pb-1" aria-label="Filter by traveler">
-          <FilterChip active={!filter} onClick={() => setFilter(null)}>
-            Everyone
-          </FilterChip>
-          {members.map((u) => (
-            <FilterChip key={u.id} active={filter === u.id} onClick={() => setFilter(filter === u.id ? null : u.id)}>
-              <span className="h-2 w-2 rounded-full" style={{ background: u.color }} />
-              {u.name}
-            </FilterChip>
-          ))}
-        </div>
-      )}
+      {trip.places.length > 0 && <PlaceFilters trip={trip} filters={filters} setFilters={setFilters} />}
       {places.length === 0 ? (
         <div className="py-6 text-center">
           <p className="text-sm text-gray-500">
-            {filter ? 'No places from this traveler yet.' : 'Nothing pinned yet. Search for a place or tap the map.'}
+            {filtered ? 'No places match these filters.' : 'Nothing pinned yet. Search for a place or tap the map.'}
           </p>
-          {!filter && (
+          {filtered ? (
+            <button
+              type="button"
+              onClick={() => setFilters(EMPTY_FILTERS)}
+              className="mt-3 inline-flex min-h-[44px] items-center rounded-lg px-4 text-sm font-semibold text-primary-700 ring-1 ring-primary-200"
+            >
+              Clear filters
+            </button>
+          ) : (
             <button
               type="button"
               onClick={onAdd}
@@ -178,23 +93,26 @@ function PlacesList({ trip, places, filter, setFilter, onSelect, onAdd }) {
             const photo = p.refs?.find((r) => r.kind === 'image');
             const links = p.refs?.filter((r) => r.kind === 'link').length || 0;
             return (
-              <li key={p.id}>
+              <li key={p.id} className={`flex items-center pr-2 ${p.visited ? 'opacity-60' : ''}`}>
                 <button
                   type="button"
                   onClick={() => onSelect(p.id)}
-                  className="flex w-full items-center gap-3 px-4 py-3 text-left transition hocus:bg-gray-50 dark:hocus:bg-gray-700/40"
+                  className="flex min-w-0 flex-1 items-center gap-3 py-3 pl-4 pr-1 text-left transition hocus:bg-gray-50 dark:hocus:bg-gray-700/40"
                 >
-                  {photo ? (
-                    <img src={photo.url} alt="" className="h-11 w-11 shrink-0 rounded-lg object-cover" />
-                  ) : (
-                    <span
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg"
-                      style={{ background: `${u?.color || '#888b8f'}22` }}
-                      aria-hidden
-                    >
-                      {cat.emoji}
-                    </span>
-                  )}
+                  <span className="relative shrink-0">
+                    {photo ? (
+                      <img src={photo.url} alt="" className="h-11 w-11 rounded-lg object-cover" />
+                    ) : (
+                      <span
+                        className="flex h-11 w-11 items-center justify-center rounded-lg text-lg"
+                        style={{ background: `${u?.color || '#888b8f'}22` }}
+                        aria-hidden
+                      >
+                        {cat.emoji}
+                      </span>
+                    )}
+                    <Avatar user={u} size="sm" ring className="absolute -bottom-1 -right-1 !h-5 !w-5 !text-[9px]" />
+                  </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-medium">{p.name}</span>
                     <span className="block truncate text-xs text-gray-400">{p.address}</span>
@@ -205,9 +123,10 @@ function PlacesList({ trip, places, filter, setFilter, onSelect, onAdd }) {
                         {p.notes && <span className="truncate italic">“{p.notes}”</span>}
                       </span>
                     )}
+                    <PlaceTags place={p} />
                   </span>
-                  <Avatar user={u} size="sm" />
                 </button>
+                <VoteButton trip={trip} place={p} />
               </li>
             );
           })}
@@ -217,28 +136,12 @@ function PlacesList({ trip, places, filter, setFilter, onSelect, onAdd }) {
   );
 }
 
-function FilterChip({ active, onClick, children }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`inline-flex min-h-[34px] shrink-0 items-center gap-1.5 rounded-full px-3 text-xs font-medium ring-1 transition ${
-        active
-          ? 'bg-gray-800 text-white ring-gray-800 dark:bg-white dark:text-gray-900'
-          : 'text-gray-600 ring-gray-200 hocus:ring-gray-300 dark:text-gray-300 dark:ring-gray-700'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
 function Tabs({ tab, setTab, counts }) {
   const tabs = [
     ['places', 'Places', counts.places],
-    ['add', 'Add place'],
-    ['people', 'Travelers', counts.people],
+    ['days', 'Days'],
+    ['add', 'Add'],
+    ['people', 'People', counts.people],
   ];
   return (
     <div className="flex gap-1 border-b border-gray-100 px-3 dark:border-gray-700" role="tablist">
@@ -254,6 +157,7 @@ function Tabs({ tab, setTab, counts }) {
           }`}
         >
           {id === 'add' && <PlusIcon className="h-4 w-4" />}
+          {id === 'days' && <CalendarDaysIcon className="h-4 w-4" />}
           {label}
           {n != null && <span className="text-xs text-gray-400">{n}</span>}
           {tab === id && <span className="absolute inset-x-3 -bottom-px h-0.5 rounded-full bg-primary-500" />}
@@ -268,8 +172,11 @@ export function Trip({ tripId }) {
   const trip = trips.find((t) => t.id === tripId);
   const desktop = useMediaQuery('(min-width: 1024px)');
   const [selectedId, setSelectedId] = useState(null);
-  const [filter, setFilter] = useState(null);
+  const [filters, setFilters] = useState(EMPTY_FILTERS);
   const [tab, setTab] = useState('places');
+  const [day, setDay] = useState(1);
+  const [mode, setMode] = useState(() => localStorage.getItem('trip-planner:travel-mode') || 'walk');
+  useEffect(() => localStorage.setItem('trip-planner:travel-mode', mode), [mode]);
   const [draft, setDraft] = useState(null);
   const [status, setStatus] = useState(null); // {kind: looking|placing|error}
   const [snap, setSnap] = useState('half');
@@ -286,10 +193,10 @@ export function Trip({ tripId }) {
     }
   }, [saveError, present]);
 
-  const places = useMemo(
-    () => (trip ? (filter ? trip.places.filter((p) => p.addedBy === filter) : trip.places) : []),
-    [trip, filter]
-  );
+  const places = useMemo(() => (trip ? applyFilters(trip.places, filters) : []), [trip, filters]);
+  const curDay = trip ? Math.min(day, dayCount(trip)) : 1;
+  const stops = useMemo(() => (trip ? placesForDay(trip, curDay) : []), [trip, curDay]);
+  const route = useDayRoute(tab === 'days' ? stops : [], mode);
 
   if (!trip) {
     return (
@@ -317,6 +224,9 @@ export function Trip({ tripId }) {
       notes: d.notes.trim(),
       refs: d.refs,
       approx: !!d.approx,
+      priority: d.priority || '',
+      hours: d.hours || '',
+      osm: d.osm || '',
     });
     setDraft(null);
     setStatus(null);
@@ -406,6 +316,11 @@ export function Trip({ tripId }) {
           setDraft({ ...emptyDraft(), ...r, fromSearch: true, fly: true });
           setStatus(null);
           open('tall');
+          // fill in opening hours from OpenStreetMap when it has them
+          if (r.osm)
+            lookupHours(r.osm)
+              .then((hours) => hours && setDraft((d) => (d && d.osm === r.osm && !d.hours ? { ...d, hours } : d)))
+              .catch(() => {});
         }}
         onManual={(name) => {
           setDraft({ ...emptyDraft(), name });
@@ -415,14 +330,29 @@ export function Trip({ tripId }) {
       />
     );
   } else if (tab === 'people') {
-    content = <Travelers trip={trip} />;
+    content = <TripSettings trip={trip} />;
+  } else if (tab === 'days') {
+    content = (
+      <Itinerary
+        trip={trip}
+        day={curDay}
+        setDay={setDay}
+        mode={mode}
+        setMode={setMode}
+        route={route}
+        onSelect={(id) => {
+          setSelectedId(id);
+          open('half');
+        }}
+      />
+    );
   } else {
     content = (
       <PlacesList
         trip={trip}
         places={places}
-        filter={filter}
-        setFilter={setFilter}
+        filters={filters}
+        setFilters={setFilters}
         onSelect={(id) => {
           setSelectedId(id);
           open('half');
@@ -439,7 +369,10 @@ export function Trip({ tripId }) {
   const map = (
     <TripMap
       trip={trip}
-      places={places}
+      places={tab === 'days' && stops.length ? (selected && !stops.includes(selected) ? [...stops, selected] : stops) : places}
+      numbers={tab === 'days' ? Object.fromEntries(stops.map((p, i) => [p.id, i + 1])) : null}
+      routeLine={tab === 'days' ? route?.line : null}
+      fitKey={tab === "days" && stops.length ? `day-${curDay}-${stops.map((p) => p.id).sort().join()}` : null}
       selectedId={selectedId}
       onSelect={(id) => {
         setSelectedId(id);

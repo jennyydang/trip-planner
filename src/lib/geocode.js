@@ -73,6 +73,7 @@ function normalizePhoton(f) {
     lon,
     bbox: p.extent ? [[p.extent[3], p.extent[0]], [p.extent[1], p.extent[2]]] : null,
     type: p.osm_value,
+    osm: p.osm_type && p.osm_id ? `${p.osm_type}${p.osm_id}` : '',
   };
 }
 
@@ -108,4 +109,11 @@ export async function reverseGeocode(lat, lon, signal) {
   const r = await throttled(url, signal);
   if (!r || r.error) return null;
   return normalize(r);
+}
+
+/** Opening hours from OpenStreetMap for a place found by search (e.g. "N1234"), or ''. */
+export async function lookupHours(osm, signal) {
+  if (OFFLINE || !osm) return '';
+  const [r] = await throttled(`${BASE}/lookup?format=jsonv2&extratags=1&osm_ids=${encodeURIComponent(osm)}`, signal);
+  return r?.extratags?.opening_hours || '';
 }

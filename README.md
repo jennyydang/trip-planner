@@ -41,3 +41,24 @@ There is no backend yet. Data is stored in the browser's `localStorage`, and cha
 ### Map and geocoding services
 
 Map tiles come from `tile.openstreetmap.org` and search results from `nominatim.openstreetmap.org`. Both are free community services with [usage policies](https://operations.osmfoundation.org/policies/). They are fine for development and light personal use. For production, switch to a hosted provider such as MapTiler, Stadia, or Mapbox by changing the `TileLayer` URL and `src/lib/geocode.js`.
+
+## Shared trips (optional)
+
+Trips are saved on each device and work offline. To let a group share one trip
+live (invite link, everyone's pins/votes/plans on their own phone), connect a
+free Supabase database to the Vercel project: **Vercel → Storage → Create
+Database → Supabase**, connected to all environments. On the next deploy:
+
+- `vite.config.js` picks up the public Supabase URL and publishable/anon key from
+  the env vars the integration adds (never the secret key).
+- `scripts/setup-db.mjs` runs `supabase/schema.sql` using the integration's
+  `POSTGRES_URL_NON_POOLING`, so there's no SQL to paste. (You can also paste
+  that file into Supabase's SQL editor yourself.)
+
+Until then sharing stays off and the app works exactly as before.
+
+## Offline
+
+The app is installable (Add to Home Screen) and caches itself plus every map
+tile it has shown. "Save map for offline" on a trip's People tab downloads the
+map around the trip's places ahead of time.

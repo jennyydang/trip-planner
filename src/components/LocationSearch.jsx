@@ -42,7 +42,7 @@ export function LocationSearch({ search, onSelect, placeholder, autoFocus, id, l
       } finally {
         if (!ctrl.signal.aborted) setLoading(false);
       }
-    }, manual ? 0 : 600);
+    }, manual ? 0 : 400);
     return () => {
       clearTimeout(t);
       ctrl.abort();

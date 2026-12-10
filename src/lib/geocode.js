@@ -43,48 +43,62 @@ export async function searchLocations(q, signal) {
   return (await throttled(url, signal)).map(normalize);
 }
 
-const viewbox = (near) => {
-  if (!near?.bbox) return '';
-  const [[s, w], [n, e]] = near.bbox;
-  return `&viewbox=${w},${n},${e},${s}`;
+// Place search uses Photon (https://photon.komoot.io), a free search-as-you-type
+// geocoder over OpenStreetMap data: shops, museums, landmarks, squares, bridges,
+// addresses. No API key. Results are biased toward the trip's destination.
+const PHOTON = 'https://photon.komoot.io';
+const PHOTON_LANGS = ['en', 'de', 'fr'];
+const photonLang = () => {
+  const l = (navigator.language || 'en').slice(0, 2);
+  return PHOTON_LANGS.includes(l) ? l : 'en';
 };
 
-/**
- * How place search works in this build:
- * "live"   Nominatim, as you type (normal build)
- * "claude" ask Claude, on submit (artifact build, when the viewer allows it)
- * "towns"  bundled town list only (artifact build without Claude)
- */
-export async function placeSearchMode() {
-  if (!OFFLINE) return 'live';
-  const { getSample } = await import('./claudePlaces.js');
-  return (await getSample()) ? 'claude' : 'towns';
+const titleCase = (s) => (s ? s.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase()) : '');
+const GENERIC = new Set(['yes', 'house', 'residential', 'building', 'street', 'city', 'town', 'village']);
+
+function normalizePhoton(f) {
+  const p = f.properties || {};
+  const [lon, lat] = f.geometry?.coordinates || [];
+  const street = [p.housenumber, p.street].filter(Boolean).join(' ');
+  const where = [street, p.district || p.locality, p.city, p.state, p.country]
+    .filter(Boolean)
+    .filter((v, i, a) => a.indexOf(v) === i && v !== p.name);
+  const kind = GENERIC.has(p.osm_value) ? '' : titleCase(p.osm_value);
+  const name = p.name || street || p.city || where[0] || 'Unnamed place';
+  return {
+    name,
+    displayName: [kind, where.join(', ')].filter(Boolean).join(' · '),
+    address: where.join(', '),
+    lat,
+    lon,
+    bbox: p.extent ? [[p.extent[3], p.extent[0]], [p.extent[1], p.extent[2]]] : null,
+    type: p.osm_value,
+  };
 }
 
-/** Search for places (landmarks, stores, museums, addresses…), biased to the trip's area. */
+async function photon(q, near, signal, limit = 8) {
+  let url = `${PHOTON}/api/?q=${encodeURIComponent(q)}&limit=${limit}&lang=${photonLang()}`;
+  if (near) url += `&lat=${near.lat}&lon=${near.lon}&zoom=12&location_bias_scale=0.2`;
+  const res = await fetch(url, { signal });
+  if (!res.ok) throw new Error(`Search failed (${res.status})`);
+  const data = await res.json();
+  return (data.features || []).map(normalizePhoton).filter((r) => Number.isFinite(r.lat) && Number.isFinite(r.lon));
+}
+
+/** Search for places (landmarks, stores, museums, addresses…), nearest to the trip first. */
 export async function searchPlaces(q, near, signal) {
-  if (OFFLINE) {
-    if ((await placeSearchMode()) === 'claude') {
-      const { askClaudeForPlaces } = await import('./claudePlaces.js');
-      return askClaudeForPlaces(q, near, 'search');
-    }
-    return (await offline()).searchPlaces(q, near?.bbox);
-  }
-  const url = `${BASE}/search?format=jsonv2&limit=8&q=${encodeURIComponent(q)}${viewbox(near)}`;
-  return (await throttled(url, signal)).map(normalize);
+  if (OFFLINE) return (await offline()).searchPlaces(q, near?.bbox);
+  return photon(q, near, signal);
 }
 
 /** Best single location for a typed address or place name, or null. */
 export async function geocodeAddress(text, near, signal) {
-  if (OFFLINE) {
-    if ((await placeSearchMode()) === 'claude') {
-      const { askClaudeForPlaces } = await import('./claudePlaces.js');
-      return (await askClaudeForPlaces(text, near, 'address'))[0] || null;
-    }
-    return null;
-  }
-  const url = `${BASE}/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}${viewbox(near)}`;
-  const [r] = await throttled(url, signal);
+  if (OFFLINE) return null;
+  const [hit] = await photon(text, near, signal, 1);
+  if (hit) return hit;
+  // Nominatim is stricter about addresses; try it before giving up
+  const vb = near?.bbox ? `&viewbox=${near.bbox[0][1]},${near.bbox[1][0]},${near.bbox[1][1]},${near.bbox[0][0]}` : '';
+  const [r] = await throttled(`${BASE}/search?format=jsonv2&limit=1&q=${encodeURIComponent(text)}${vb}`, signal);
   return r ? normalize(r) : null;
 }
 

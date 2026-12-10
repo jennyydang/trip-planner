@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   ArrowLeftIcon,
   ExclamationTriangleIcon,
@@ -8,7 +8,7 @@ import {
   TrashIcon,
 } from '@heroicons/react/24/outline';
 import { CATEGORIES, categoryOf, useStore } from '../lib/store.jsx';
-import { OFFLINE, placeSearchMode, searchPlaces } from '../lib/geocode.js';
+import { OFFLINE, searchPlaces } from '../lib/geocode.js';
 import { mapsLink } from '../lib/links.js';
 import { Avatar } from './Avatar.jsx';
 import { LocationSearch } from './LocationSearch.jsx';
@@ -37,35 +37,34 @@ export function CategoryPicker({ value, onChange }) {
   );
 }
 
-function usePlaceSearchMode() {
-  const [mode, setMode] = useState(OFFLINE ? null : 'live');
-  useEffect(() => {
-    let live = true;
-    placeSearchMode().then((m) => live && setMode(m));
-    return () => {
-      live = false;
-    };
-  }, []);
-  return mode;
-}
-
 /** Search for a place, or start one by hand. */
 export function AddPlaceSearch({ trip, onPick, onManual }) {
-  const mode = usePlaceSearchMode();
-  const hint = {
-    live: 'Search for a landmark, museum, store, restaurant or address. Or tap the map to drop a pin.',
-    claude: 'Claude finds the place for you, so check that the pin lands in the right spot. You can drag it to fix it. Or tap the map to drop a pin.',
-    towns: 'This demo can only search towns. Use “Add it yourself” for anything else, or tap the map to drop a pin.',
-  }[mode];
+  const mode = OFFLINE ? 'towns' : 'live';
+  const liveUrl = import.meta.env.VITE_LIVE_URL;
+  const hint =
+    mode === 'live' ? (
+      'Search for a landmark, museum, store, restaurant or address. Or tap the map to drop a pin.'
+    ) : (
+      <>
+        This preview can only search towns. Add anything else yourself, or tap the map to drop a pin.
+        {liveUrl && (
+          <>
+            {' '}For full place search, open the{' '}
+            <a href={liveUrl} target="_blank" rel="noopener noreferrer" className="font-medium text-primary-700 underline dark:text-primary-300">
+              live app
+            </a>
+            .
+          </>
+        )}
+      </>
+    );
   return (
     <div className="space-y-3">
       <LocationSearch
         id="place-search"
         placeholder={mode === 'towns' ? `Search towns near ${trip.location.name}` : 'Times Square, a museum, a store…'}
-        manual={mode === 'claude'}
-        busyText={mode === 'claude' ? 'Asking Claude…' : undefined}
         search={(q, signal) => searchPlaces(q, trip.location, signal)}
-        onSelect={(r) => onPick({ name: r.name, address: r.displayName, lat: r.lat, lon: r.lon, approx: !!r.approx })}
+        onSelect={(r) => onPick({ name: r.name, address: r.address || r.displayName, lat: r.lat, lon: r.lon })}
         footer={({ query, close }) => (
           <button
             type="button"
@@ -143,9 +142,7 @@ export function PlaceForm({ draft, setDraft, onSave, onCancel, status }) {
       {located && (
         <p className="flex items-start gap-2 rounded-lg bg-primary-50 px-3 py-2 text-xs text-primary-800 dark:bg-primary-900/30 dark:text-primary-200">
           <MapPinIcon className="h-4 w-4 shrink-0" />
-          {draft.approx
-            ? 'Pinned from Claude’s knowledge. If the pin is off, drag it to the right spot.'
-            : 'Pinned on the map. Drag the pin if it’s not quite right.'}
+          Pinned on the map. Drag the pin if it’s not quite right.
         </p>
       )}
 
@@ -249,7 +246,7 @@ export function PlaceDetail({ trip, place, onBack }) {
 
       {place.approx && (
         <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
-          This pin came from Claude’s knowledge, so it may be a little off. Drag it on the map to fix it.
+          This pin may be a little off. Drag it on the map to fix it.
         </p>
       )}
 

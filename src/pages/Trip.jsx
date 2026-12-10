@@ -336,7 +336,7 @@ export function Trip({ tripId }) {
         trip.location
       );
       const found = hit || (draft.address.trim() && (await geocodeAddress(draft.address.trim(), trip.location)));
-      if (found) return commit({ ...draft, lat: found.lat, lon: found.lon, approx: !!found.approx, address: draft.address || found.displayName });
+      if (found) return commit({ ...draft, lat: found.lat, lon: found.lon, approx: false, address: draft.address || found.address || found.displayName });
     } catch {
       /* fall through to tapping the map */
     }

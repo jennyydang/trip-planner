@@ -1,0 +1,41 @@
+@import 'leaflet/dist/leaflet.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body,
+  #root {
+    @apply h-full;
+  }
+  body {
+    @apply bg-gray-50 text-gray-800 antialiased dark:bg-gray-900 dark:text-gray-100;
+  }
+}
+
+@layer components {
+  /* Mirrors Fluid UI's form theme (theme.form.base) for inputs outside Formik */
+  .fluid-input {
+    @apply block w-full rounded-lg bg-gray-100/30 px-3 py-2 text-sm outline-none ring-1 ring-gray-200 transition placeholder:text-gray-400 focus:ring-2 focus:ring-primary-500 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700;
+  }
+  .card {
+    @apply rounded-2xl bg-white shadow-sm ring-1 ring-gray-900/5 dark:bg-gray-800 dark:ring-white/10;
+  }
+  .card-header {
+    @apply flex items-center justify-between gap-3 border-b border-gray-100 px-5 py-4 dark:border-gray-700;
+  }
+  .card-title {
+    @apply text-sm font-semibold text-gray-700 dark:text-gray-100;
+  }
+}
+
+/* Leaflet sits below Fluid UI dialogs (z-[99]) */
+.leaflet-container {
+  @apply z-0 h-full w-full rounded-b-2xl font-sans;
+}
+.pin-icon {
+  background: transparent;
+  border: none;
+}

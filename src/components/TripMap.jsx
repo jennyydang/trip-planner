@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import L from 'leaflet';
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from 'react-leaflet';
+import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from 'react-leaflet';
 import { categoryOf, useStore } from '../lib/store.jsx';
 import { OFFLINE } from '../lib/geocode.js';
 import { OfflineBasemap } from './OfflineBasemap.jsx';
@@ -159,7 +159,11 @@ export function TripMap({ trip, places, selectedId, onSelect, draft, onMapClick,
           zIndexOffset={2000}
           eventHandlers={dragEnd(onMoveDraft)}
           title="New place (drag to move)"
-        />
+        >
+          <Tooltip permanent direction="top" offset={[0, -46]} className="draft-label">
+            Not added yet
+          </Tooltip>
+        </Marker>
       )}
     </MapContainer>
   );

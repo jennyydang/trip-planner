@@ -32,7 +32,8 @@ function useMediaQuery(query) {
   return matches;
 }
 
-const emptyDraft = () => ({ name: '', address: '', category: 'sight', notes: '', refs: [] });
+// category starts empty: the user picks the type before adding
+const emptyDraft = () => ({ name: '', address: '', category: '', notes: '', refs: [] });
 
 function Travelers({ trip }) {
   const { usersById, currentUserId, addMember, removeMember, setCurrentUser, deleteTrip } = useStore();
@@ -304,7 +305,7 @@ export function Trip({ tripId }) {
 
   const selected = trip.places.find((p) => p.id === selectedId) || null;
   const members = trip.memberIds.map((id) => usersById[id]).filter(Boolean);
-  const open = (s) => !desktop && setSnap((cur) => (cur === 'full' && s === 'half' ? cur : s));
+  const open = (s) => !desktop && setSnap((cur) => (cur === 'full' && (s === 'half' || s === 'tall') ? cur : s));
 
   const commit = (d) => {
     const id = addPlace(trip.id, {
@@ -322,21 +323,32 @@ export function Trip({ tripId }) {
     setTab('places');
     setSelectedId(id);
     open('half');
-    present({ title: 'Pinned!', message: `${d.name.trim()} was added to the map.`, role: 'success' });
+    present({ title: 'Added to your trip', message: `${d.name.trim()} is on the map.`, role: 'success' });
   };
 
-  const save = async () => {
+  // Find a typed address on the map. This only shows a preview pin; adding is a separate step.
+  const locate = async () => {
     if (!draft?.name.trim()) return;
-    if (Number.isFinite(draft.lat)) return commit(draft);
-    const query = draft.address.trim() || draft.name.trim();
+    const name = draft.name.trim();
+    const address = draft.address.trim();
     setStatus({ kind: 'looking' });
     try {
-      const hit = await geocodeAddress(
-        draft.address.trim() ? `${draft.name.trim()}, ${draft.address.trim()}` : query,
-        trip.location
-      );
-      const found = hit || (draft.address.trim() && (await geocodeAddress(draft.address.trim(), trip.location)));
-      if (found) return commit({ ...draft, lat: found.lat, lon: found.lon, approx: false, address: draft.address || found.address || found.displayName });
+      const found =
+        (await geocodeAddress(address ? `${name}, ${address}` : name, trip.location)) ||
+        (address && (await geocodeAddress(address, trip.location)));
+      if (found) {
+        setDraft((d) => ({
+          ...d,
+          lat: found.lat,
+          lon: found.lon,
+          address: d.address || found.address || found.displayName,
+          fromSearch: true,
+          fly: true,
+        }));
+        setStatus(null);
+        open('tall');
+        return;
+      }
     } catch {
       /* fall through to tapping the map */
     }
@@ -346,16 +358,20 @@ export function Trip({ tripId }) {
 
   const onMapClick = ({ lat, lon }) => {
     setSelectedId(null);
-    if (draft && status?.kind === 'placing') return commit({ ...draft, lat, lon, approx: false });
     if (draft && tab === 'add') {
+      // move the preview pin; still nothing is added
       setDraft((d) => ({ ...d, lat, lon, approx: false, fly: false, fromSearch: true }));
+      if (status?.kind === 'placing') {
+        setStatus(null);
+        open('tall');
+      }
       return;
     }
     // a new place where they tapped; fill in the address if we can
     setDraft({ ...emptyDraft(), lat, lon, fromSearch: true });
     setStatus(null);
     setTab('add');
-    open('half');
+    open('tall');
     reverseGeocode(lat, lon)
       .then((r) => r && setDraft((d) => (d && d.lat === lat && !d.address ? { ...d, address: r.displayName || '', name: d.name || r.name || '' } : d)))
       .catch(() => {});
@@ -376,7 +392,8 @@ export function Trip({ tripId }) {
         draft={draft}
         setDraft={setDraft}
         status={status}
-        onSave={save}
+        onLocate={locate}
+        onAdd={() => commit(draft)}
         onCancel={() => {
           setDraft(null);
           setStatus(null);
@@ -388,7 +405,7 @@ export function Trip({ tripId }) {
         onPick={(r) => {
           setDraft({ ...emptyDraft(), ...r, fromSearch: true, fly: true });
           setStatus(null);
-          open('half');
+          open('tall');
         }}
         onManual={(name) => {
           setDraft({ ...emptyDraft(), name });
@@ -415,6 +432,8 @@ export function Trip({ tripId }) {
     );
   }
 
+  // while reviewing a new place, give the sheet's room to the review itself
+  const reviewing = !selected && tab === 'add' && !!draft;
   const tabs = <Tabs tab={selected ? null : tab} setTab={changeTab} counts={{ places: trip.places.length, people: members.length }} />;
 
   const map = (
@@ -447,7 +466,7 @@ export function Trip({ tripId }) {
       <div className="absolute inset-0">
         <div className="absolute inset-0">{map}</div>
         {placingBanner}
-        <BottomSheet snap={snap} setSnap={setSnap} header={tabs} onHeight={setSheetH}>
+        <BottomSheet snap={snap} setSnap={setSnap} header={reviewing ? null : tabs} onHeight={setSheetH}>
           <div className="pt-3">{content}</div>
         </BottomSheet>
       </div>

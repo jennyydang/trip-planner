@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 const PEEK = 148; // px: handle + tabs + a line of content
+// stops: peek, half, tall (reviewing a new place: room for the form, pin still visible), full
 
 /**
  * A phone-style sheet over the map. Drag the handle (or tap it) to move
@@ -21,7 +22,7 @@ export function BottomSheet({ snap, setSnap, header, children, onHeight }) {
     return () => ro.disconnect();
   }, []);
 
-  const heights = { peek: PEEK, half: Math.round(parentH * 0.5), full: parentH - 40 };
+  const heights = { peek: PEEK, half: Math.round(parentH * 0.5), tall: Math.round(parentH * 0.7), full: parentH - 40 };
   const height = dragHeight ?? heights[snap];
 
   useEffect(() => {
@@ -45,7 +46,7 @@ export function BottomSheet({ snap, setSnap, header, children, onHeight }) {
     drag.current = null;
     if (!d) return;
     if (!d.moved) {
-      setSnap(snap === 'peek' ? 'half' : snap === 'half' ? 'full' : 'peek');
+      setSnap(snap === 'peek' ? 'half' : snap === 'full' ? 'peek' : 'full');
     } else if (dragHeight != null) {
       // snap to the nearest stop, nudged in the direction of the drag
       const nearest = Object.entries(heights).sort(

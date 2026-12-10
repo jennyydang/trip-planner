@@ -82,3 +82,10 @@
 .town-label::before {
   display: none;
 }
+
+.leaflet-tooltip.draft-label {
+  @apply rounded-full border-0 bg-gray-900/85 px-2.5 py-1 text-xs font-semibold text-white shadow;
+}
+.leaflet-tooltip.draft-label::before {
+  display: none;
+}

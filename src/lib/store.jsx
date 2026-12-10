@@ -31,6 +31,7 @@ export const MEMBER_COLORS = [
 export const CATEGORIES = [
   { id: 'sight', label: 'Sight', emoji: '🏛️' },
   { id: 'food', label: 'Food', emoji: '🍜' },
+  { id: 'drinks', label: 'Café & drinks', emoji: '☕' },
   { id: 'stay', label: 'Stay', emoji: '🛏️' },
   { id: 'activity', label: 'Activity', emoji: '🎟️' },
   { id: 'shopping', label: 'Shopping', emoji: '🛍️' },

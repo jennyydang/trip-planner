@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import {
   ArrowLeftIcon,
+  ChevronDownIcon,
+  PlusIcon,
   ExclamationTriangleIcon,
   MapIcon,
   MapPinIcon,
@@ -14,25 +16,32 @@ import { Avatar } from './Avatar.jsx';
 import { LocationSearch } from './LocationSearch.jsx';
 import { ReferenceAdder, ReferenceList } from './References.jsx';
 
+/** Big, tappable type tiles. Nothing is chosen until the user picks one. */
 export function CategoryPicker({ value, onChange }) {
   return (
-    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Category">
-      {CATEGORIES.map((c) => (
-        <button
-          key={c.id}
-          type="button"
-          role="radio"
-          aria-checked={value === c.id}
-          onClick={() => onChange(c.id)}
-          className={`min-h-[36px] rounded-full px-3 py-1 text-sm font-medium ring-1 transition ${
-            value === c.id
-              ? 'bg-primary-500 text-white ring-primary-500'
-              : 'bg-white text-gray-600 ring-gray-200 hocus:ring-primary-300 dark:bg-gray-800 dark:text-gray-300 dark:ring-gray-700'
-          }`}
-        >
-          {c.emoji} {c.label}
-        </button>
-      ))}
+    <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Type of place">
+      {CATEGORIES.map((c) => {
+        const on = value === c.id;
+        return (
+          <button
+            key={c.id}
+            type="button"
+            role="radio"
+            aria-checked={on}
+            onClick={() => onChange(c.id)}
+            className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl px-1 py-2 text-center text-xs font-medium leading-tight ring-1 transition ${
+              on
+                ? 'bg-primary-500 text-white shadow-sm ring-primary-500'
+                : 'bg-white text-gray-700 ring-gray-200 hocus:ring-primary-300 dark:bg-gray-800 dark:text-gray-200 dark:ring-gray-700'
+            }`}
+          >
+            <span className="text-xl leading-none" aria-hidden>
+              {c.emoji}
+            </span>
+            {c.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -92,22 +101,33 @@ export function AddPlaceSearch({ trip, onPick, onManual }) {
 }
 
 /**
- * The place being added. `draft` holds name, address, lat/lon (once known),
- * category, notes and refs. Saving without lat/lon looks the address up;
- * if that fails, the parent asks the user to tap the map.
+ * Review a place before it's added. Nothing is saved until "Add to trip".
+ * `draft`: name, address, lat/lon (once located), category ('' until chosen),
+ * notes, refs. Without lat/lon the main button finds the address on the map
+ * first and shows a preview pin; the user then picks a type and adds it.
  */
-export function PlaceForm({ draft, setDraft, onSave, onCancel, status }) {
+export function PlaceForm({ draft, setDraft, onLocate, onAdd, onCancel, status }) {
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
   const located = Number.isFinite(draft.lat);
+  const [extrasOpen, setExtrasOpen] = useState(Boolean(draft.notes || draft.refs.length));
+  const looking = status?.kind === 'looking';
+  const [editing, setEditing] = useState(false);
+  const extrasCount = (draft.notes.trim() ? 1 : 0) + draft.refs.length;
+
+  let cta;
+  if (!located) cta = { label: looking ? 'Finding it…' : 'Find on map', disabled: !draft.name.trim() || looking, run: onLocate };
+  else if (!draft.category) cta = { label: 'Choose a type to add it', disabled: true };
+  else cta = { label: 'Add to trip', disabled: !draft.name.trim(), run: onAdd };
+
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onSave();
+        if (!cta.disabled) cta.run?.();
       }}
     >
-      <div className="flex items-center gap-2">
+      <div className="-mb-2 flex items-center gap-1">
         <button
           type="button"
           onClick={onCancel}
@@ -116,76 +136,125 @@ export function PlaceForm({ draft, setDraft, onSave, onCancel, status }) {
         >
           <ArrowLeftIcon className="h-5 w-5" />
         </button>
-        <h3 className="text-base font-semibold">{located ? 'Add this place' : 'Add a place yourself'}</h3>
+        <h3 className="text-base font-semibold">{located ? 'Add this place?' : 'Add a place yourself'}</h3>
+        {located && <span className="ml-auto text-xs text-gray-400">Drag the dashed pin to adjust</span>}
       </div>
 
-      <Field label="Name" id="place-name">
-        <input
-          id="place-name"
-          className="fluid-input"
-          required
-          placeholder="e.g. Shakespeare and Company"
-          value={draft.name}
-          onChange={(e) => set({ name: e.target.value })}
-        />
-      </Field>
-      <Field label="Address" id="place-address" hint={located ? undefined : 'We’ll pin it on the map from this address.'}>
-        <input
-          id="place-address"
-          className="fluid-input"
-          autoComplete="street-address"
-          placeholder="Street, city"
-          value={draft.address}
-          onChange={(e) => set({ address: e.target.value, ...(draft.fromSearch ? {} : { lat: undefined, lon: undefined }) })}
-        />
-      </Field>
-      {located && (
-        <p className="flex items-start gap-2 rounded-lg bg-primary-50 px-3 py-2 text-xs text-primary-800 dark:bg-primary-900/30 dark:text-primary-200">
-          <MapPinIcon className="h-4 w-4 shrink-0" />
-          Pinned on the map. Drag the pin if it’s not quite right.
-        </p>
-      )}
-
-      <Field label="Category">
-        <CategoryPicker value={draft.category} onChange={(category) => set({ category })} />
-      </Field>
-      <Field label="Note" id="place-notes">
-        <textarea
-          id="place-notes"
-          rows={2}
-          className="fluid-input resize-none"
-          placeholder="Why go? “Sunset is best”, “Get the croissant”…"
-          value={draft.notes}
-          onChange={(e) => set({ notes: e.target.value })}
-        />
-      </Field>
-      <Field label="Photos and links">
-        <div className="space-y-2">
-          <ReferenceList refs={draft.refs} onRemove={(id) => set({ refs: draft.refs.filter((r) => r.id !== id) })} />
-          <ReferenceAdder onAdd={(r) => setDraft((d) => ({ ...d, refs: [...d.refs, r] }))} />
+      {/* 1. What and where. Once it's on the map, show a compact summary so the type picker is in view. */}
+      {located && !editing ? (
+        <div className="flex items-start gap-3 rounded-xl bg-gray-50 p-3 ring-1 ring-gray-900/5 dark:bg-gray-900/40 dark:ring-white/10">
+          <span className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-100 text-primary-700 dark:bg-primary-900/50 dark:text-primary-200">
+            <MapPinIcon className="h-5 w-5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold leading-snug">{draft.name || 'Unnamed place'}</p>
+            {draft.address && <p className="text-sm text-gray-500 dark:text-gray-400">{draft.address}</p>}
+          </div>
+          <button
+            type="button"
+            onClick={() => setEditing(true)}
+            className="shrink-0 rounded-lg px-2 py-1.5 text-sm font-medium text-primary-700 hocus:bg-primary-50 dark:text-primary-300"
+          >
+            Edit
+          </button>
         </div>
-      </Field>
-
-      {status?.kind === 'placing' && (
-        <p className="flex items-start gap-2 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
-          <ExclamationTriangleIcon className="h-5 w-5 shrink-0" />
-          We couldn’t find that address. Tap the map where this place is and we’ll pin it there.
-        </p>
+      ) : (
+        <div className="space-y-3">
+          <Field label="Name" id="place-name">
+            <input
+              id="place-name"
+              className="fluid-input"
+              required
+              placeholder="e.g. Shakespeare and Company"
+              value={draft.name}
+              onChange={(e) => set({ name: e.target.value })}
+            />
+          </Field>
+          <Field label="Address" id="place-address">
+            <input
+              id="place-address"
+              className="fluid-input"
+              autoComplete="street-address"
+              placeholder="Street, city"
+              value={draft.address}
+              onChange={(e) =>
+                // a typed address (not one from search or a map tap) needs finding again
+                set({ address: e.target.value, ...(draft.fromSearch ? {} : { lat: undefined, lon: undefined }) })
+              }
+            />
+          </Field>
+          {located ? (
+            <button type="button" onClick={() => setEditing(false)} className="text-sm font-medium text-primary-700 dark:text-primary-300">
+              Done editing
+            </button>
+          ) : status?.kind === 'placing' ? (
+            <p className="flex items-start gap-2 rounded-xl bg-amber-50 px-3 py-2.5 text-sm text-amber-900 dark:bg-amber-900/30 dark:text-amber-100">
+              <ExclamationTriangleIcon className="h-5 w-5 shrink-0" />
+              We couldn’t find that address. Tap the map where this place is.
+            </p>
+          ) : (
+            <p className="text-xs text-gray-500 dark:text-gray-400">We’ll find it on the map so you can check it before adding.</p>
+          )}
+          {status?.kind === 'error' && <p className="text-sm text-rose-600">{status.message}</p>}
+        </div>
       )}
-      {status?.kind === 'error' && <p className="text-sm text-rose-600">{status.message}</p>}
+
+      {/* 2. What kind of place (required) */}
+      {located && (
+        <div>
+          <p className="mb-2 text-sm font-medium text-gray-700 dark:text-gray-200">
+            What is it? <span className="font-normal text-gray-400">Pick one</span>
+          </p>
+          <CategoryPicker value={draft.category} onChange={(category) => set({ category })} />
+        </div>
+      )}
+
+      {/* 3. Optional extras */}
+      {located && (
+        <div className="rounded-xl ring-1 ring-gray-200 dark:ring-gray-700">
+          <button
+            type="button"
+            aria-expanded={extrasOpen}
+            onClick={() => setExtrasOpen((o) => !o)}
+            className="flex min-h-[48px] w-full items-center justify-between gap-2 px-3 text-left text-sm font-medium"
+          >
+            <span>
+              Note, photos and links <span className="font-normal text-gray-400">{extrasCount ? `· ${extrasCount} added` : '· optional'}</span>
+            </span>
+            <ChevronDownIcon className={`h-4 w-4 text-gray-400 transition ${extrasOpen ? 'rotate-180' : ''}`} />
+          </button>
+          {extrasOpen && (
+            <div className="space-y-3 border-t border-gray-100 p-3 dark:border-gray-700">
+              <Field label="Note" id="place-notes">
+                <textarea
+                  id="place-notes"
+                  rows={2}
+                  className="fluid-input resize-none"
+                  placeholder="Why go? “Sunset is best”, “Get the croissant”…"
+                  value={draft.notes}
+                  onChange={(e) => set({ notes: e.target.value })}
+                />
+              </Field>
+              <ReferenceList refs={draft.refs} onRemove={(id) => set({ refs: draft.refs.filter((r) => r.id !== id) })} />
+              <ReferenceAdder onAdd={(r) => setDraft((d) => ({ ...d, refs: [...d.refs, r] }))} />
+            </div>
+          )}
+        </div>
+      )}
 
       <div className="sticky bottom-0 -mx-4 flex gap-2 border-t border-gray-100 bg-white/95 px-4 py-3 backdrop-blur dark:border-gray-700 dark:bg-gray-800/95">
         <button
           type="submit"
-          disabled={!draft.name.trim() || status?.kind === 'looking'}
-          className="min-h-[44px] flex-1 rounded-lg bg-primary-500 px-4 text-sm font-semibold text-white transition hocus:bg-primary-600 disabled:opacity-50"
+          disabled={cta.disabled}
+          className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-xl bg-primary-500 px-4 text-base font-semibold text-white shadow-sm transition hocus:bg-primary-600 disabled:bg-gray-200 disabled:text-gray-500 disabled:shadow-none dark:disabled:bg-gray-700 dark:disabled:text-gray-400"
         >
-          {status?.kind === 'looking' ? 'Finding it on the map…' : located ? 'Pin it' : 'Find and pin it'}
+          {located && draft.category && <PlusIcon className="h-5 w-5" />}
+          {cta.label}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="min-h-[44px] rounded-lg px-4 text-sm font-medium text-gray-600 hocus:bg-gray-100 dark:text-gray-300 dark:hocus:bg-gray-700"
+          className="min-h-[48px] rounded-xl px-4 text-sm font-medium text-gray-600 hocus:bg-gray-100 dark:text-gray-300 dark:hocus:bg-gray-700"
         >
           Cancel
         </button>

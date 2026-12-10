@@ -80,7 +80,8 @@ function Travelers({ trip }) {
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
-        <Button type="submit" className="btn-light-primary" iconOnly icon={UserPlusIcon} sr="Add traveler" disabled={!name.trim()} />
+        {/* Fluid's Button always renders type="button", so submit explicitly. */}
+        <Button onClick={submit} className="btn-light-primary" iconOnly icon={UserPlusIcon} sr="Add traveler" disabled={!name.trim()} />
       </form>
     </section>
   );

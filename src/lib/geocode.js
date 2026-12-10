@@ -2,6 +2,11 @@
 // Usage policy: max 1 request/second, so callers debounce and we serialize requests here.
 const BASE = 'https://nominatim.openstreetmap.org';
 
+// The artifact build (VITE_OFFLINE=1) can't reach Nominatim, so it searches a
+// bundled city list instead.
+export const OFFLINE = import.meta.env.VITE_OFFLINE === '1';
+const offline = () => import('./offlineGeo.js');
+
 let queue = Promise.resolve();
 let last = 0;
 
@@ -33,12 +38,14 @@ function normalize(r) {
 
 /** Search for a city / region / country to base a trip on. */
 export async function searchLocations(q, signal) {
+  if (OFFLINE) return (await offline()).searchLocations(q);
   const url = `${BASE}/search?format=jsonv2&limit=6&q=${encodeURIComponent(q)}`;
   return (await throttled(url, signal)).map(normalize);
 }
 
 /** Search for points of interest, biased (but not limited) to the trip's area. */
 export async function searchPlaces(q, bbox, signal) {
+  if (OFFLINE) return (await offline()).searchPlaces(q, bbox);
   let url = `${BASE}/search?format=jsonv2&limit=8&q=${encodeURIComponent(q)}`;
   if (bbox) {
     const [[s, w], [n, e]] = bbox;
@@ -48,6 +55,7 @@ export async function searchPlaces(q, bbox, signal) {
 }
 
 export async function reverseGeocode(lat, lon, signal) {
+  if (OFFLINE) return (await offline()).reverseGeocode(lat, lon);
   const url = `${BASE}/reverse?format=jsonv2&zoom=18&lat=${lat}&lon=${lon}`;
   const r = await throttled(url, signal);
   if (!r || r.error) return null;

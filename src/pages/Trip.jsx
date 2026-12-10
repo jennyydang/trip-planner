@@ -10,7 +10,7 @@ import {
   SparklesIcon,
 } from '@heroicons/react/24/outline';
 import { CATEGORIES, categoryOf, navigate, useStore } from '../lib/store.jsx';
-import { searchPlaces } from '../lib/geocode.js';
+import { OFFLINE, searchPlaces } from '../lib/geocode.js';
 import { daysUntil, formatDateRange, tripDays } from '../lib/format.js';
 import { Avatar } from '../components/Avatar.jsx';
 import { LocationSearch } from '../components/LocationSearch.jsx';
@@ -127,7 +127,7 @@ function AddPlace({ trip, onAdded }) {
       <div className="space-y-3 p-4">
         <LocationSearch
           id="place-search"
-          placeholder={`Search places in ${trip.location.name}…`}
+          placeholder={OFFLINE ? `Search towns near ${trip.location.name}…` : `Search places in ${trip.location.name}…`}
           search={(q, signal) => searchPlaces(q, trip.location.bbox, signal)}
           onSelect={(r) => {
             const id = addPlace(trip.id, {
@@ -154,7 +154,11 @@ function AddPlace({ trip, onAdded }) {
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
-        <p className="text-xs text-gray-400">Tip: click anywhere on the map to drop a pin.</p>
+        <p className="text-xs text-gray-400">
+          {OFFLINE
+            ? 'Demo map: search covers towns only. Click anywhere on the map to drop a pin and name it.'
+            : 'Tip: click anywhere on the map to drop a pin.'}
+        </p>
       </div>
     </section>
   );

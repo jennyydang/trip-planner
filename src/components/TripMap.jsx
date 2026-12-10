@@ -3,7 +3,11 @@ import L from 'leaflet';
 import { MapContainer, Marker, Popup, TileLayer, useMap, useMapEvents } from 'react-leaflet';
 import { Button } from '@fluid-design/fluid-ui';
 import { categoryOf, useStore } from '../lib/store.jsx';
-import { reverseGeocode } from '../lib/geocode.js';
+import { OFFLINE, reverseGeocode } from '../lib/geocode.js';
+import { OfflineBasemap } from './OfflineBasemap.jsx';
+
+// The drawn offline basemap has no street detail, so don't zoom in that far.
+const CLOSE_ZOOM = OFFLINE ? 11 : 15;
 
 const pinCache = new Map();
 function pinIcon(color, emoji, active = false) {
@@ -44,7 +48,7 @@ function FitToTrip({ trip }) {
     if (fittedFor.current === trip.id) return;
     fittedFor.current = trip.id;
     const pts = trip.places.map((p) => [p.lat, p.lon]);
-    if (pts.length >= 2) map.fitBounds(pts, { padding: [48, 48], maxZoom: 15 });
+    if (pts.length >= 2) map.fitBounds(pts, { padding: [48, 48], maxZoom: CLOSE_ZOOM });
     else if (trip.location.bbox) map.fitBounds(trip.location.bbox, { padding: [16, 16] });
     else map.setView([trip.location.lat, trip.location.lon], 12);
   }, [trip, map]);
@@ -54,7 +58,7 @@ function FitToTrip({ trip }) {
 function FlyToFocused({ focus }) {
   const map = useMap();
   useEffect(() => {
-    if (focus) map.flyTo([focus.lat, focus.lon], Math.max(map.getZoom(), 15), { duration: 0.8 });
+    if (focus) map.flyTo([focus.lat, focus.lon], Math.max(map.getZoom(), CLOSE_ZOOM), { duration: 0.8 });
   }, [focus, map]);
   return null;
 }
@@ -75,24 +79,39 @@ function ClickToDraft({ onDraft }) {
 function DraftPin({ draft, onAdd, onCancel }) {
   const [info, setInfo] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [label, setLabel] = useState('');
 
   useEffect(() => {
     const ctrl = new AbortController();
     setLoading(true);
     setInfo(null);
     reverseGeocode(draft.lat, draft.lon, ctrl.signal)
-      .then((r) => setInfo(r))
+      .then((r) => {
+        setInfo(r);
+        setLabel(r?.name || '');
+      })
       .catch(() => {})
       .finally(() => !ctrl.signal.aborted && setLoading(false));
     return () => ctrl.abort();
   }, [draft]);
 
-  const name = info?.name || 'Dropped pin';
+  const name = label.trim() || info?.name || 'Dropped pin';
   return (
     <Marker position={[draft.lat, draft.lon]} icon={draftIcon} eventHandlers={{ add: (e) => e.target.openPopup() }}>
       <Popup closeButton={false} minWidth={220}>
         <div className="space-y-2 font-sans">
-          <p className="text-sm font-semibold text-gray-800">{loading ? 'Looking up this spot…' : name}</p>
+          {loading ? (
+            <p className="text-sm font-semibold text-gray-800">Looking up this spot…</p>
+          ) : (
+            <input
+              aria-label="Place name"
+              className="fluid-input !text-gray-800"
+              placeholder="Name this place"
+              value={label}
+              onChange={(e) => setLabel(e.target.value)}
+              onKeyDown={(e) => e.stopPropagation()}
+            />
+          )}
           {info?.displayName && <p className="line-clamp-2 text-xs text-gray-500">{info.displayName}</p>}
           <div className="flex gap-2 pt-1">
             <Button
@@ -172,13 +191,18 @@ export function TripMap({ trip, places, selectedId, onSelect, onAddPlace, onRemo
       center={[trip.location.lat, trip.location.lon]}
       zoom={12}
       scrollWheelZoom
-      className="h-full min-h-[360px]"
+      maxZoom={OFFLINE ? 13 : 19}
+      className={`h-full min-h-[360px]${OFFLINE ? ' offline-map' : ''}`}
     >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-        url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
-        maxZoom={19}
-      />
+      {OFFLINE ? (
+        <OfflineBasemap />
+      ) : (
+        <TileLayer
+          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+          url="https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+          maxZoom={19}
+        />
+      )}
       <FitToTrip trip={trip} />
       <FlyToFocused focus={focus} />
       <ClickToDraft
